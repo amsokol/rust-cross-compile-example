@@ -6,6 +6,3 @@ dist/
 
 # markdownlint-cli2 and its npm tools.
 node_modules/
-
-# The lock files of mise.
-.mise/
