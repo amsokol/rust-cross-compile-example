@@ -51,7 +51,7 @@ Install [mise], then:
 
 ```sh
 mise install        # the tools, at the versions of mise.lock
-mise run all        # gate, cross build, image index in dist/oci
+mise run all        # gate, cross build, image index in dist/oci, vulnerability scan
 ```
 
 | Task                | What it does                                                            |
@@ -59,7 +59,8 @@ mise run all        # gate, cross build, image index in dist/oci
 | `mise run gate`     | The check before a commit: rustfmt, clippy, cargo-deny, cargo-shear, markdownlint, tests |
 | `mise run build`    | Release binaries in `target/<triple>/release/hello_world`               |
 | `mise run image`    | `build`, then the image index in `dist/oci`                             |
-| `mise run all`      | `gate` and `image`                                                      |
+| `mise run scan:image` | `image`, then [grype] over both platforms of the index in `dist/oci`   |
+| `mise run all`      | `gate`, then `scan:image` (which makes the image first)                 |
 | `mise run format`   | rustfmt in place                                                        |
 
 The result:
@@ -111,5 +112,6 @@ MIT, see [LICENSE](LICENSE).
 [xtask]: https://github.com/matklad/cargo-xtask
 [cargo-zigbuild]: https://github.com/rust-cross/cargo-zigbuild
 [crane]: https://github.com/google/go-containerregistry/tree/main/cmd/crane
+[grype]: https://github.com/anchore/grype
 [distroless/cc-debian13]: https://github.com/GoogleContainerTools/distroless
 [mise]: https://mise.jdx.dev

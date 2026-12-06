@@ -30,6 +30,10 @@ crane = "0.22.1"
 cargo-deny = "0.22.3"
 "github:Boshen/cargo-shear" = "1.14.1"
 
+# Vulnerabilities of the images: the packages of the base image (Debian) and what
+# else the layers hold.
+grype = "0.122.1"
+
 # Markdown (.markdownlint-cli2.yaml).
 node = "26.14.0"
 "npm:markdownlint-cli2" = "0.24.2"
@@ -126,10 +130,26 @@ depends = ["build"]
 # The work is in rust/xtask.
 run = "cargo xtask image"
 
+[tasks."scan:image"]
+description = "Scan the images of dist/oci for vulnerabilities (needs the network for the grype database)"
+depends = ["image"]
+# Fails on a vulnerability of severity high or above that has a fix. The ones
+# without a fix (the base image has some) are not ours to remove: they would turn
+# every run red. They show with `grype oci-dir:dist/oci --platform linux/amd64`.
+# Rust crates are the job of `deny:rust`, which reads Cargo.lock.
+run = '''
+set -e
+for platform in linux/amd64 linux/arm64; do
+  echo "== ${platform}"
+  grype oci-dir:dist/oci --platform "${platform}" --only-fixed --fail-on high
+done
+'''
+
 [tasks.all]
-description = "The whole chain: the gate, then the cross build and the OCI image index in dist/oci"
-# One after the other: no image is made from code the gate rejects.
-run = [{ task = "gate" }, { task = "image" }]
+description = "The whole chain: the gate, the cross build, the OCI image index in dist/oci, the scan of the images"
+# One after the other: no image is made from code the gate rejects, and the scan
+# (which makes the image first) runs only after the gate.
+run = [{ task = "gate" }, { task = "scan:image" }]
 
 [tasks.format]
 description = "Format the Rust in place"
