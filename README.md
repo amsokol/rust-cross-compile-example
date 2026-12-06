@@ -2,7 +2,8 @@
 
 Build a Rust program for Linux on macOS or Linux, for both `linux/amd64` and
 `linux/arm64`, and pack the two binaries into one OCI image index. No Bazel, no
-Docker daemon, no CI.
+Docker daemon, and no CI needed: one machine does it all. A GitHub Actions
+workflow runs the same chain and publishes the result.
 
 The program is a small Tokio service with the [mimalloc] allocator. The point
 is the chain around it:
@@ -32,7 +33,10 @@ cargo zigbuild  →  two binaries  →  two images (crane)  →  one OCI image i
   care about.
 - **Reproducible.** The layer is written by the `tar` crate: a fixed order, owner
   root and mtime of the epoch, no extended attributes. The same sources give the
-  same digests on every run, after a clean rebuild too.
+  same digests on every run, after a clean rebuild too. The paths of the build
+  machine (the Cargo home, the checkout) are remapped in `mise.toml`, so they do
+  not end up in the binaries, which makes the digests independent of the
+  machine and of the user too.
 - **CPU levels.** One build per architecture, no variants of the image:
   `x86-64-v2` for amd64 (`.cargo/config.toml`), the ARMv8.0-A baseline for arm64.
   Code that profits from newer instructions picks them at run time, as many
@@ -80,10 +84,12 @@ on an amd64 machine, Docker needs qemu-binfmt; the build itself does not.
 ## CI
 
 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs the same
-`mise run all` on an amd64 runner. The `arm64` binary is cross-built there and
-never run. On `main` and on `v*` tags the job then pushes `dist/oci` to
-`ghcr.io/<owner>/<repository>` with `crane push`: the index and both images,
-with the digests of the local build. Pull requests only build. The image carries
+`mise run all` on an amd64 runner. It then pushes `dist/oci` to a throwaway local
+registry and runs both images, `arm64` under qemu, to see that each prints its
+line. Only here is Docker used, and only to run the result. On `main` and on `v*`
+tags the job pushes `dist/oci` to `ghcr.io/<owner>/<repository>` with
+`crane push`: the index and both images, with the digests of the CI build. Pull
+requests and other branches only build and run. The image carries
 the label `org.opencontainers.image.source` (`IMAGE_SOURCE` in `mise.toml`), which
 links the package to the repository.
 

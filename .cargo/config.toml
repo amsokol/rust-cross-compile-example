@@ -13,7 +13,8 @@ xtask = "run --quiet --locked --package xtask --"
 
 # The code-generation level of the images' CPUs, per target. A Cargo profile
 # cannot set it, so it lives here. Set RUSTFLAGS and these are replaced, not
-# extended: build with it unset.
+# extended: build with it unset. (mise.toml sets CARGO_TARGET_<TRIPLE>_RUSTFLAGS
+# with the path remapping; Cargo joins that with the flags here.)
 #
 # amd64: x86-64-v2 (SSE4.2, POPCNT; every x86 server since about 2009, and the
 # baseline of RHEL 9). One build, no variants: faster code paths for newer CPUs

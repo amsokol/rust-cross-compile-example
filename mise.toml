@@ -47,6 +47,15 @@ CARGO_PROFILE_RELEASE_LTO = false
 CARGO_PROFILE_RELEASE_PANIC = false
 CARGO_PROFILE_RELEASE_STRIP = false
 
+# Paths of the build machine must not end up in the binaries (the places of
+# panics in tokio and the like), or the digest of the image depends on the host
+# and the name of the user shows in it. Cargo's `trim-paths` is not stable yet,
+# so the prefixes are remapped here: the Cargo home (registry and git sources)
+# and this directory. Cargo joins these with `rustflags` of .cargo/config.toml,
+# it does not replace them. Nothing here may hold a space.
+CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS = "--remap-path-prefix={{ env.CARGO_HOME | default(value=env.HOME ~ '/.cargo') }}=/cargo --remap-path-prefix={{ config_root }}=/src"
+CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS = "--remap-path-prefix={{ env.CARGO_HOME | default(value=env.HOME ~ '/.cargo') }}=/cargo --remap-path-prefix={{ config_root }}=/src"
+
 # glibc of the base image: distroless/cc-debian13 is Debian 13 (trixie), glibc 2.41.
 # zig links the binaries against exactly this version of the symbols.
 GLIBC = "2.41"

@@ -1,8 +1,8 @@
 name: ci
 
 # One job on an amd64 runner: the checks, both binaries, the image index with
-# linux/amd64 and linux/arm64. On main and on tags the index is pushed to ghcr.io.
-# Nothing here is run on arm64: the binary is cross-built and never executed.
+# linux/amd64 and linux/arm64. Both images are then run (arm64 under qemu), and
+# on main and on `v*` tags the index is pushed to ghcr.io.
 
 on:
   push:
@@ -38,8 +38,29 @@ jobs:
       - name: gate, build, image
         run: mise run all
 
+      # Docker is here only to run the result; the build above does not use it.
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          platforms: arm64
+
+      - name: Run both images
+        run: |
+          set -euo pipefail
+
+          # The index goes to a throwaway local registry, the way a real one gets it.
+          mise exec -- crane registry serve --address 127.0.0.1:5000 &
+          until curl --silent --fail http://127.0.0.1:5000/v2/ >/dev/null; do sleep 0.2; done
+          mise exec -- crane push dist/oci 127.0.0.1:5000/hello_world:smoke
+
+          expected="Hello, world from Tokio: [1, 2, 3]"
+          for platform in linux/amd64 linux/arm64; do
+            actual="$(docker run --rm --network host --platform "$platform" 127.0.0.1:5000/hello_world:smoke)"
+            echo "$platform: $actual"
+            [[ "$actual" == "$expected" ]] || { echo "::error::$platform printed an unexpected line"; exit 1; }
+          done
+
       - name: Push the image index to ghcr.io
-        if: github.event_name != 'pull_request'
+        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -51,7 +72,7 @@ jobs:
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then
             tags=("$GITHUB_REF_NAME" latest)
           else
-            tags=("${GITHUB_REF_NAME//\//-}" "sha-${GITHUB_SHA::7}")
+            tags=(main "sha-${GITHUB_SHA::7}")
           fi
 
           mise exec -- crane auth login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<<"$GITHUB_TOKEN"
