@@ -1,0 +1,73 @@
+name: ci
+
+# One job on an amd64 runner: the checks, both binaries, the image index with
+# linux/amd64 and linux/arm64. On main and on tags the index is pushed to ghcr.io.
+# Nothing here is run on arm64: the binary is cross-built and never executed.
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write # push to ghcr.io
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The versions of the tools are those of mise.toml and mise.lock.
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          version: 2026.12.2
+
+      - name: gate, build, image
+        run: mise run all
+
+      - name: Push the image index to ghcr.io
+        if: github.event_name != 'pull_request'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          # ghcr.io wants the name in lower case.
+          repository="ghcr.io/${GITHUB_REPOSITORY,,}"
+
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            tags=("$GITHUB_REF_NAME" latest)
+          else
+            tags=("${GITHUB_REF_NAME//\//-}" "sha-${GITHUB_SHA::7}")
+          fi
+
+          mise exec -- crane auth login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<<"$GITHUB_TOKEN"
+
+          # dist/oci is the OCI layout of the index; crane pushes the index and
+          # both images it points to, with the same digests.
+          mise exec -- crane push dist/oci "$repository:${tags[0]}"
+          for tag in "${tags[@]:1}"; do
+            mise exec -- crane tag "$repository:${tags[0]}" "$tag"
+          done
+
+          digest="$(mise exec -- crane digest "$repository:${tags[0]}")"
+          {
+            echo "### Image index"
+            echo
+            echo "\`$repository@$digest\`"
+            echo
+            echo "Tags: ${tags[*]}"
+          } >>"$GITHUB_STEP_SUMMARY"

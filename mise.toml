@@ -1,0 +1,117 @@
+# The tools of the project outside Cargo, and its tasks: the gate before a
+# commit, the cross build and the OCI image index.
+#
+# mise installs every tool at the version below and records it in `mise.lock`.
+# Rust, rustfmt and clippy come from `rust-toolchain.toml` through rustup.
+#
+# `mise run gate` is the check before a commit; `mise run all` runs the gate,
+# builds both Linux binaries and writes the image index to `dist/oci`;
+# `mise run format` formats in place.
+
+min_version = "2026.12.2"
+
+[settings]
+lockfile = true
+# Dependency quarantine: what mise resolves itself, the transitive packages of
+# npm tools included, is at least two days old. The exact versions below are not
+# filtered; check their publish time before setting or moving one.
+minimum_release_age = "2d"
+
+[tools]
+# Cross build: zig is the linker and the C compiler of both Linux targets.
+zig = "0.17.1"
+"github:rust-cross/cargo-zigbuild" = "0.24.1"
+
+# OCI images, without a daemon.
+crane = "0.22.1"
+
+# Rust: the checks of the dependency graph (deny.toml), and of dependencies the
+# manifest names but the code never uses.
+cargo-deny = "0.22.3"
+"github:Boshen/cargo-shear" = "1.14.1"
+
+# Markdown (.markdownlint-cli2.yaml).
+node = "26.14.0"
+"npm:markdownlint-cli2" = "0.24.2"
+
+[env]
+# The build must not depend on the shell it runs in. RUSTFLAGS replaces the
+# `rustflags` of .cargo/config.toml (the CPU level of each target) and a
+# `target-cpu=native` in it would build for the machine, not for the image; the
+# CARGO_PROFILE_RELEASE_* variables override [profile.release] of Cargo.toml.
+RUSTFLAGS = false
+CARGO_ENCODED_RUSTFLAGS = false
+CARGO_BUILD_RUSTFLAGS = false
+CARGO_PROFILE_RELEASE_CODEGEN_UNITS = false
+CARGO_PROFILE_RELEASE_LTO = false
+CARGO_PROFILE_RELEASE_PANIC = false
+CARGO_PROFILE_RELEASE_STRIP = false
+
+# glibc of the base image: distroless/cc-debian13 is Debian 13 (trixie), glibc 2.41.
+# zig links the binaries against exactly this version of the symbols.
+GLIBC = "2.41"
+
+# The base of the images, by digest: distroless/cc-debian13 has glibc, libgcc
+# and libstdc++, the CA certificates and tzdata, and runs as `nonroot`. To move
+# it, read the new digest with `crane digest gcr.io/distroless/cc-debian13:nonroot`.
+BASE_IMAGE = "gcr.io/distroless/cc-debian13:nonroot@sha256:46bae1955087b0be4992274c775bbc94896c664fad4a45c0ab0cbbb6d4cf47ea"
+IMAGE_NAME = "hello_world"
+IMAGE_SOURCE = "https://github.com/amsokol/rust-cross-compile-example"
+
+[tasks."fmt:rust"]
+description = "Fail on Rust that rustfmt would change"
+run = "cargo fmt --all --check"
+
+[tasks."lint:rust"]
+description = "clippy over every target, warnings denied"
+run = "cargo clippy --workspace --all-targets --locked -- -D warnings"
+
+[tasks."deny:rust"]
+description = "Vulnerabilities, licenses and sources of Cargo.lock (deny.toml; needs the network)"
+run = "cargo deny --locked check --hide-inclusion-graph"
+
+[tasks."shear:rust"]
+description = "Fail on a dependency Cargo.toml names but the code never uses"
+run = "cargo shear"
+
+[tasks."lint:markdown"]
+description = "markdownlint over every *.md"
+run = "markdownlint-cli2"
+
+[tasks.test]
+description = "The tests"
+run = "cargo test --workspace --locked"
+
+[tasks.gate]
+description = "The check before a commit"
+depends = [
+  "fmt:rust",
+  "lint:rust",
+  "deny:rust",
+  "shear:rust",
+  "lint:markdown",
+  "test",
+]
+
+[tasks.build]
+description = "Cross build the release binaries for linux/amd64 and linux/arm64 (zig links them against glibc $GLIBC)"
+run = '''
+cargo zigbuild --release --locked --package hello_world \
+  --target "x86_64-unknown-linux-gnu.${GLIBC}" \
+  --target "aarch64-unknown-linux-gnu.${GLIBC}"
+'''
+
+[tasks.image]
+description = "Build the OCI image index (linux/amd64 + linux/arm64) into dist/oci, without a Docker daemon"
+depends = ["build"]
+# The work is in rust/xtask.
+run = "cargo xtask image"
+
+[tasks.all]
+description = "The whole chain: the gate, then the cross build and the OCI image index in dist/oci"
+# One after the other: no image is made from code the gate rejects.
+run = [{ task = "gate" }, { task = "image" }]
+
+[tasks.format]
+description = "Format the Rust in place"
+run = "cargo fmt --all"

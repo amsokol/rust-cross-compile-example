@@ -1,0 +1,19 @@
+[package]
+name = "hello_world"
+version = "0.1.0"
+description = "Prints a greeting: the binary the cross-compiled images carry."
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "hello_world"
+path = "src/main.rs"
+
+[dependencies]
+mimalloc = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }

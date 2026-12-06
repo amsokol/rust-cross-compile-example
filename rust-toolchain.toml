@@ -1,0 +1,5 @@
+[toolchain]
+channel = "1.100.1"
+components = ["clippy", "rustfmt"]
+# The Linux targets the images are built for (cargo-zigbuild links them).
+targets = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu"]

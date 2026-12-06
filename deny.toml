@@ -1,0 +1,46 @@
+# cargo-deny over Cargo.lock: known vulnerabilities, licenses, duplicate
+# crates, and where crates come from. `mise run deny:rust` runs it; it needs
+# the network for the RustSec database.
+
+[graph]
+all-features = true
+# Check what is built for the systems of the images, not every `cfg` any crate
+# names.
+targets = [
+  "x86_64-unknown-linux-gnu",
+  "aarch64-unknown-linux-gnu",
+]
+
+[advisories]
+# An unmaintained crate fails only when our own crates use it directly.
+unmaintained = "workspace"
+# Known vulnerabilities fail. Ignore one only while its fix cannot pass the
+# quarantine, with the reason.
+ignore = []
+
+[licenses]
+# Permissive licenses only. A crate offered under several licenses passes when
+# one of them is here.
+allow = [
+  "Apache-2.0",
+  "MIT",
+  "Unicode-3.0",
+]
+
+# This crate is never published (`publish = false`).
+[licenses.private]
+ignore = true
+
+[bans]
+multiple-versions = "deny"
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = [
+  # Microsoft's Rust bindings of the global allocator, which are not on crates.io.
+  "https://github.com/microsoft/mimalloc",
+]

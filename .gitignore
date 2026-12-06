@@ -1,0 +1,11 @@
+# Cargo build output.
+target/
+
+# The images and the layers `mise run image` writes.
+dist/
+
+# markdownlint-cli2 and its npm tools.
+node_modules/
+
+# The lock files of mise.
+.mise/

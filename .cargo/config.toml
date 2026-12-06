@@ -1,0 +1,24 @@
+# The dependency quarantine: the resolver takes no crate version published less
+# than two days ago, unless Cargo.lock already holds it. Cargo respects this
+# from 1.100; a version the registry gives no publish time for passes unchecked.
+[registry]
+global-min-publish-age = "2 days"
+
+[resolver]
+incompatible-publish-age = "deny"
+
+# `cargo xtask <task>` runs a task of the workspace (rust/xtask).
+[alias]
+xtask = "run --quiet --locked --package xtask --"
+
+# The code-generation level of the images' CPUs, per target. A Cargo profile
+# cannot set it, so it lives here. Set RUSTFLAGS and these are replaced, not
+# extended: build with it unset.
+#
+# amd64: x86-64-v2 (SSE4.2, POPCNT; every x86 server since about 2009, and the
+# baseline of RHEL 9). One build, no variants: faster code paths for newer CPUs
+# are picked at run time by the libraries, or by `multiversion` in our code.
+[target.x86_64-unknown-linux-gnu]
+rustflags = ["-C", "target-cpu=x86-64-v2"]
+
+# arm64: the baseline ARMv8.0-A, which has NEON; nothing to set.
