@@ -58,20 +58,28 @@ BASE_IMAGE = "gcr.io/distroless/cc-debian13:nonroot@sha256:46bae1955087b0be49922
 IMAGE_NAME = "hello_world"
 IMAGE_SOURCE = "https://github.com/amsokol/rust-cross-compile-example"
 
+[tasks.toolchain]
+description = "Install the Rust toolchain of rust-toolchain.toml (once, before the tasks that run in parallel)"
+run = "rustup show active-toolchain >/dev/null 2>&1 || rustup toolchain install"
+
 [tasks."fmt:rust"]
 description = "Fail on Rust that rustfmt would change"
+depends = ["toolchain"]
 run = "cargo fmt --all --check"
 
 [tasks."lint:rust"]
 description = "clippy over every target, warnings denied"
+depends = ["toolchain"]
 run = "cargo clippy --workspace --all-targets --locked -- -D warnings"
 
 [tasks."deny:rust"]
 description = "Vulnerabilities, licenses and sources of Cargo.lock (deny.toml; needs the network)"
+depends = ["toolchain"]
 run = "cargo deny --locked check --hide-inclusion-graph"
 
 [tasks."shear:rust"]
 description = "Fail on a dependency Cargo.toml names but the code never uses"
+depends = ["toolchain"]
 run = "cargo shear"
 
 [tasks."lint:markdown"]
@@ -80,6 +88,7 @@ run = "markdownlint-cli2"
 
 [tasks.test]
 description = "The tests"
+depends = ["toolchain"]
 run = "cargo test --workspace --locked"
 
 [tasks.gate]
@@ -95,6 +104,7 @@ depends = [
 
 [tasks.build]
 description = "Cross build the release binaries for linux/amd64 and linux/arm64 (zig links them against glibc $GLIBC)"
+depends = ["toolchain"]
 run = '''
 cargo zigbuild --release --locked --package hello_world \
   --target "x86_64-unknown-linux-gnu.${GLIBC}" \
